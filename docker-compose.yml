@@ -1,0 +1,74 @@
+services:
+  db:
+    image: docker.io/postgis/postgis:16-3.4
+    container_name: agro_postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agro_poc}
+      POSTGRES_USER: ${POSTGRES_USER:-agro_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agro_pass_dev}
+    ports:
+      # Vinculado a 127.0.0.1 por padrão para permitir DBeaver/QGIS local
+      # sem expor a porta 5432 na rede externa do Home Lab.
+      - "${DB_BIND_HOST:-127.0.0.1}:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - agro_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agro_user} -d ${POSTGRES_DB:-agro_poc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  etl:
+    build:
+      context: ./etl
+      dockerfile: Dockerfile
+    container_name: agro_etl
+    profiles: ["etl"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-agro_poc}
+      DB_USER: ${POSTGRES_USER:-agro_user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-agro_pass_dev}
+      LGPD_SALT: ${LGPD_SALT:-dev_salt_padrao}
+      CSV_PATH: ${CSV_PATH:-/data/fazendas_produtores_demo.csv}
+    volumes:
+      - ${CSV_HOST_PATH:-./fazendas_produtores_demo.csv}:/data/fazendas_produtores_demo.csv:ro
+    networks:
+      - agro_net
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: agro_web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-agro_poc}
+      DB_USER: ${POSTGRES_USER:-agro_user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-agro_pass_dev}
+    ports:
+      - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-8501}:8501"
+    networks:
+      - agro_net
+
+volumes:
+  pgdata:
+    name: agro_pgdata
+
+networks:
+  agro_net:
+    name: agro_net
+    driver: bridge

@@ -1,0 +1,5 @@
+streamlit==1.40.2
+folium==0.18.0
+streamlit-folium==0.23.2
+psycopg2-binary==2.9.10
+pandas==2.2.3

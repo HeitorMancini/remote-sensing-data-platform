@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pitch A3 — Auditoria de Royalties & Monitoramento Fundiário (PostGIS)</title>
+  <style>
+    :root {
+      --bg: #f4f7f5;
+      --surface: #ffffff;
+      --surface-alt: #edf3ef;
+      --ink: #0f172a;
+      --muted: #475569;
+      --primary: #0f4c3a;
+      --primary-light: #15803d;
+      --accent: #0284c7;
+      --danger: #dc2626;
+      --amber: #d97706;
+      --border: #d1ddd6;
+      --code-bg: #0f172a;
+      --code-ink: #e2e8f0;
+      --shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      background: #0b1914;
+      color: var(--ink);
+      overflow: hidden;
+    }
+
+    .deck {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 18px 56px;
+    }
+
+    .slide {
+      display: none;
+      width: min(1280px, 100%);
+      height: min(720px, 100%);
+      background: var(--bg);
+      border-radius: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      padding: 34px 44px 28px;
+      position: relative;
+      overflow: hidden;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .slide.active {
+      display: flex;
+      animation: fadeIn 0.22s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Cover Slide */
+    .slide.cover {
+      background: radial-gradient(circle at 88% 18%, rgba(21, 128, 61, 0.35), transparent 42%),
+                  linear-gradient(135deg, #071e17 0%, #0f3d2e 55%, #123344 100%);
+      color: #f8fafc;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: rgba(21, 128, 61, 0.14);
+      color: var(--primary);
+      border: 1px solid rgba(21, 128, 61, 0.25);
+      width: fit-content;
+    }
+
+    .slide.cover .badge {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border-color: rgba(134, 239, 172, 0.35);
+    }
+
+    .slide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+
+    .slide-header h2 {
+      font-size: 27px;
+      font-weight: 800;
+      color: var(--primary);
+      line-height: 1.15;
+    }
+
+    .slide-header .axis-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .cover h1 {
+      font-size: 42px;
+      font-weight: 800;
+      line-height: 1.12;
+      max-width: 920px;
+    }
+
+    .cover p.subtitle {
+      font-size: 19px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      max-width: 840px;
+    }
+
+    .cover-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .cover-metric {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .cover-metric .val {
+      font-size: 26px;
+      font-weight: 800;
+      color: #86efac;
+    }
+
+    .cover-metric .lbl {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 18px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+
+    .card.highlight {
+      border-left: 5px solid var(--primary-light);
+      background: #f0fdf4;
+    }
+
+    .card.warn {
+      border-left: 5px solid var(--danger);
+      background: #fef2f2;
+    }
+
+    .card.info {
+      border-left: 5px solid var(--accent);
+      background: #f0f9ff;
+    }
+
+    .card h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card.warn h3 { color: #991b1b; }
+    .card.info h3 { color: #075985; }
+
+    .card p, .card li {
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--ink);
+    }
+
+    ul.clean {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    ul.clean li {
+      padding-left: 16px;
+      position: relative;
+    }
+
+    ul.clean li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--primary-light);
+      font-weight: 800;
+    }
+
+    code {
+      font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+      font-size: 12px;
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    pre.sql {
+      font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+      font-size: 11px;
+      line-height: 1.38;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      padding: 9px 11px;
+      border-radius: 8px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.8px;
+      background: var(--surface);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    th {
+      background: var(--primary);
+      color: #fff;
+      text-align: left;
+      padding: 9px 12px;
+      font-weight: 700;
+    }
+
+    td {
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      vertical-align: top;
+      line-height: 1.38;
+    }
+
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    /* Flow Pipeline */
+    .flow-row {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .flow-step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary-light);
+      border-radius: 10px;
+      padding: 12px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+    }
+
+    .flow-step .num {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary-light);
+      text-transform: uppercase;
+    }
+
+    .flow-step .title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .flow-step .desc {
+      font-size: 11.8px;
+      color: var(--muted);
+      line-height: 1.38;
+    }
+
+    .flow-step .db-tag {
+      margin-top: auto;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--surface-alt);
+      color: var(--primary);
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-family: "Cascadia Code", Consolas, monospace;
+    }
+
+    /* DER diagram box */
+    .der-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    /* Footer */
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      margin-top: 10px;
+    }
+
+    .slide.cover .slide-footer {
+      border-top-color: rgba(255, 255, 255, 0.16);
+      color: #94a3b8;
+    }
+
+    /* Controls Bar */
+    .controls {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(8px);
+      z-index: 100;
+      font-size: 13px;
+    }
+
+    .controls button {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+
+    .controls button:hover {
+      background: var(--primary-light);
+    }
+
+    .controls .counter {
+      min-width: 64px;
+      text-align: center;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 4px;
+      background: #22c55e;
+      transition: width 0.25s ease;
+      z-index: 101;
+    }
+
+    /* Overview Grid Mode */
+    body.overview .deck {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      padding: 20px;
+      overflow-y: auto;
+      height: 100vh;
+      align-items: start;
+    }
+
+    body.overview .slide {
+      display: flex !important;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      padding: 16px;
+      cursor: pointer;
+      transform: scale(1);
+    }
+
+    body.overview .slide:hover {
+      outline: 3px solid #22c55e;
+    }
+
+    body.overview .slide .content,
+    body.overview .slide .slide-header,
+    body.overview .slide .slide-footer {
+      zoom: 0.45;
+    }
+
+    /* Print / Export PDF */
+    @media print {
+      html, body {
+        background: #fff;
+        overflow: visible;
+        height: auto;
+      }
+      .controls, .progress-bar { display: none !important; }
+      .deck {
+        display: block;
+        padding: 0;
+        height: auto;
+      }
+      .slide {
+        display: flex !important;
+        width: 100%;
+        height: 100vh;
+        box-shadow: none;
+        border-radius: 0;
+        page-break-after: always;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+
+  <main class="deck" id="deck">
+
+    <!-- SLIDE 1: CAPA -->
+    <section class="slide cover active">
+      <div class="badge">Avaliação A3 • Análise de Dados e Big Data • Apresentação Solo</div>
+      <h1>Auditoria de Royalties &amp; Monitoramento Fundiário</h1>
+      <p class="subtitle">
+        Arquitetura geoespacial com <strong>PostgreSQL 16 + PostGIS 3.4 + pg_trgm</strong> para cruzar
+        cadastro comercial, SICAR, vínculos de arrendamento e detecção de omissão de área plantada com integridade ACID e conformidade LGPD.
+      </p>
+      <div class="cover-metrics">
+        <div class="cover-metric">
+          <div class="val">932</div>
+          <div class="lbl">Imóveis CAR válidos carregados (14 UFs)</div>
+        </div>
+        <div class="cover-metric">
+          <div class="val">128</div>
+          <div class="lbl">Produtores anonimizados (SHA-256 + Faker)</div>
+        </div>
+        <div class="cover-metric">
+          <div class="val">EPSG:4674</div>
+          <div class="lbl">SIRGAS 2000 oficial + cálculos em EPSG:5880</div>
+        </div>
+        <div class="cover-metric">
+          <div class="val">ACID</div>
+          <div class="lbl">Resolução N:N de arrendamentos sem duplicidade</div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Projeto Startup de Dados • Protótipo rodando em Docker (Ubuntu Home Lab)</span>
+        <span>Use ← → para navegar • G para visão geral • Ctrl+P para PDF</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: A DOR E PROPOSTA DE VALOR -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>1. A Dor Real do Mercado &amp; Proposta de Valor</h2>
+        <span class="axis-pill">Problema &amp; Inovação (1,0 pt)</span>
+      </div>
+      <div class="content">
+        <div class="grid-2">
+          <div class="card warn">
+            <h3>⚠️ A Dor: Subdeclaração de Área &amp; Arrendamentos Ocultos</h3>
+            <ul class="clean">
+              <li>A maior parte da soja brasileira usa biotecnologia patenteada sujeita a <strong>royalties</strong>.</li>
+              <li>Historicamente, o controle dependia de mapas (<strong>talhonamentos</strong>) enviados pelos próprios produtores ou terceiros.</li>
+              <li>Por interesse comercial, ocorrem <strong>talhonamentos incompletos ou imprecisos</strong> para omitir hectares plantados.</li>
+              <li>O titular legal no <strong>CAR</strong> muitas vezes não é quem cultiva a terra (arrendatários, condôminos e grupos econômicos).</li>
+            </ul>
+          </div>
+          <div class="card highlight">
+            <h3>💡 Proposta de Valor &amp; Público-Alvo</h3>
+            <ul class="clean">
+              <li><strong>Público-alvo:</strong> detentoras de biotecnologia/sementes, tradings, seguradoras e bancos de crédito rural.</li>
+              <li><strong>Solução:</strong> base única georreferenciada que une resolução jurídica de vínculos (<code>CPF/CNPJ ↔ CAR</code>) com batimento espacial automático entre área monitorada e declarada.</li>
+              <li><strong>Diferencial:</strong> rastreabilidade ponta a ponta em SQL espacial, eliminando planilhas soltas que corrompem polígonos e expõem CPFs.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="grid-4">
+          <div class="card">
+            <h3>KPI 1 • % Omissão</h3>
+            <p>Percentual da área do CAR não coberta pelo talhonamento/área monitorada (<code>ST_Difference</code>).</p>
+          </div>
+          <div class="card">
+            <h3>KPI 2 • Divergência (ha)</h3>
+            <p>Diferença entre <code>area_declarada_ha</code> e área geodésica real (<code>ST_Area</code>).</p>
+          </div>
+          <div class="card">
+            <h3>KPI 3 • Saneamento</h3>
+            <p>Taxa de registros íntegros após deduplicação e validação WKT (<code>932/935</code> CARs).</p>
+          </div>
+          <div class="card">
+            <h3>KPI 4 • Latência</h3>
+            <p>Busca aproximada de produtor + entrega GeoJSON no mapa com índices GIN/GiST.</p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>AgroSense Data • Contexto adaptado do fluxo real de estágio</span>
+        <span>Slide 2 / 9</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: FLUXO OFICIAL DA SOLUÇÃO -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>2. Fluxo de Dados: Do Caso Real à Arquitetura da PoC</h2>
+        <span class="axis-pill">Visão End-to-End</span>
+      </div>
+      <div class="content">
+        <div class="flow-row">
+          <div class="flow-step">
+            <span class="num">Etapa 1</span>
+            <span class="title">Base Comercial</span>
+            <span class="desc">Parte dos CPFs e CNPJs licenciados; na PoC, anonimizados com SHA-256 + Faker.</span>
+            <span class="db-tag">produtores</span>
+          </div>
+          <div class="flow-step">
+            <span class="num">Etapa 2</span>
+            <span class="title">Coleta SICAR</span>
+            <span class="desc">Extrai registros do CAR e polígonos georreferenciados em SIRGAS 2000.</span>
+            <span class="db-tag">propriedades.geom</span>
+          </div>
+          <div class="flow-step">
+            <span class="num">Etapa 3</span>
+            <span class="title">Arrendamentos &amp; Reverso</span>
+            <span class="desc">Enriquecimento (Serasa) e fluxo reverso CAR ↔ CPF/CNPJ eliminando duplicatas.</span>
+            <span class="db-tag">vinculos_propriedade</span>
+          </div>
+          <div class="flow-step">
+            <span class="num">Etapa 4</span>
+            <span class="title">Estratificação Regional</span>
+            <span class="desc">Organização por UF e macrorregiões para gabarito manual (ground truth).</span>
+            <span class="db-tag">idx_propriedades_uf</span>
+          </div>
+          <div class="flow-step">
+            <span class="num">Etapa 5</span>
+            <span class="title">Visão Computacional</span>
+            <span class="desc">IA detecta área real de soja; na PoC, mockup métrico em EPSG:5880.</span>
+            <span class="db-tag">geom_monitorada</span>
+          </div>
+          <div class="flow-step">
+            <span class="num">Etapa 6</span>
+            <span class="title">Batimento de Omissão</span>
+            <span class="desc">Sobrepõe máscaras no PostGIS e calcula hectares ocultados em tempo real.</span>
+            <span class="db-tag">vw_analise_propriedades</span>
+          </div>
+        </div>
+        <div class="card info">
+          <h3>🔒 Ética, Confidencialidade e Escopo Acadêmico</h3>
+          <p>
+            Nenhum dado pessoal real, registro comercial da Bayer ou modelo proprietário foi exposto nesta PoC: os documentos do CSV passam por
+            <strong>hash SHA-256 com salt + Faker</strong> e a camada de detecção é gerada por geoprocessamento determinístico reproduzível.
+          </p>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Cada etapa do fluxo oficial mapeada diretamente para objetos reais no PostgreSQL + PostGIS</span>
+        <span>Slide 3 / 9</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: DIAGNÓSTICO DOS DADOS & 5 Vs -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>3. Diagnóstico dos Dados &amp; 5 Vs do Big Data</h2>
+        <span class="axis-pill">Diagnóstico</span>
+      </div>
+      <div class="content">
+        <div class="grid-3">
+          <div class="card">
+            <h3>📦 Amostra &amp; Tipos de Dados</h3>
+            <ul class="clean">
+              <li><strong>CSV bruto:</strong> 959 linhas, 128 CPFs únicos, 935 CARs únicos, 14 UFs (<code>0,24</code> a <code>114.556 ha</code>).</li>
+              <li><strong>Estruturados:</strong> CAR, UF, IBGE, área declarada, tipo de vínculo.</li>
+              <li><strong>Semiestruturados / Espaciais:</strong> WKT (<code>MULTIPOLYGON</code>) e <code>GeoJSON</code>.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>📈 Padrão de Acesso</h3>
+            <ul class="clean">
+              <li><strong>Leitura predominante:</strong> filtros por produtor, UF, % de omissão e mapas Leaflet.</li>
+              <li><strong>Escrita em lote:</strong> cargas periódicas via ETL (<code>execute_values</code>).</li>
+              <li><strong>Escrita transacional:</strong> cadastro e atualização de arrendamentos.</li>
+            </ul>
+          </div>
+          <div class="card warn">
+            <h3>🧹 Achado Crítico de Qualidade</h3>
+            <ul class="clean">
+              <li><strong>24 linhas duplicadas</strong> exatas <code>(car, doc)</code> no arquivo de origem.</li>
+              <li><strong>3 CARs truncados</strong> exatamente em <strong>32.759 caracteres</strong> (limite de célula do Excel), quebrando o WKT.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="grid-5">
+          <div class="card highlight">
+            <h3>Veracidade ⭐</h3>
+            <p>Mais crítico: duplicatas, topologia inválida e WKTs cortados exigem validação antes da análise.</p>
+          </div>
+          <div class="card">
+            <h3>Variedade</h3>
+            <p>Combina tabelas relacionais, busca textual livre e geometrias vetoriais complexas.</p>
+          </div>
+          <div class="card">
+            <h3>Volume</h3>
+            <p>Polígonos com milhares de vértices; em escala nacional (SICAR), milhões de imóveis.</p>
+          </div>
+          <div class="card">
+            <h3>Valor</h3>
+            <p>Identifica hectares omitidos para recuperação de royalties e auditoria ESG.</p>
+          </div>
+          <div class="card">
+            <h3>Velocidade</h3>
+            <p>ETL/IA em lote + cálculo e renderização espacial em baixa latência na interface.</p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Diagnóstico baseado diretamente na inspeção do dataset fazendas_produtores_POC.csv</span>
+        <span>Slide 4 / 9</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: EIXO 1 - ESCOLHA DO BANCO -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>4. Escolha do Banco de Dados &amp; Teorema CAP</h2>
+        <span class="axis-pill">Eixo 1 • 3,0 pts</span>
+      </div>
+      <div class="content">
+        <div class="card highlight">
+          <h3>🐘 Escolhido: PostgreSQL 16 + PostGIS 3.4 + pg_trgm (Relacional + Espacial)</h3>
+          <p>
+            Combina <strong>integridade referencial ACID</strong> para resolução de arrendamentos (<code>CPF/CNPJ ↔ CAR</code>),
+            <strong>cálculo geodésico/topológico nativo</strong> (<code>ST_Area</code>, <code>ST_Difference</code>, <code>ST_AsGeoJSON</code> em <code>EPSG:4674</code>),
+            <strong>busca textual aproximada</strong> (<code>pg_trgm</code>) e custo zero de licença em Docker.
+            Pelo <strong>Teorema CAP</strong>, prioriza <strong>Consistência forte (ACID / CP em nó único)</strong>: divergência de titularidade ou área gera risco jurídico e financeiro.
+          </p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Alternativa Avaliada</th>
+              <th>Categoria</th>
+              <th>Por que foi considerada</th>
+              <th>Por que foi descartada como banco principal</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>MongoDB</strong></td>
+              <td>Documentos (NoSQL)</td>
+              <td>Armazena GeoJSON nativamente e tem índice <code>2dsphere</code>.</td>
+              <td>Foco em flexibilidade/consistência eventual (BASE); sem integridade referencial ACID N:N nativa para contratos e sem operações topológicas avançadas (<code>ST_MakeValid</code>, <code>ST_Difference</code> geodésico).</td>
+            </tr>
+            <tr>
+              <td><strong>Neo4j</strong></td>
+              <td>Grafos</td>
+              <td>Bom para rastrear cadeias societárias de vários saltos (Serasa).</td>
+              <td>A relação núcleo <code>produtor ↔ CAR</code> é resolvida de forma mais simples e padronizada em SQL; grafos não possuem motor vetorial geodésico completo.</td>
+            </tr>
+            <tr>
+              <td><strong>InfluxDB / DW puro</strong></td>
+              <td>Séries Temporais / Colunar</td>
+              <td>Excelente para séries históricas de NDVI por talhão.</td>
+              <td>Não atende CRUD transacional de vínculos fundiários nem consultas espaciais interativas de baixa latência (pode atuar como camada complementar futura).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="slide-footer">
+        <span>Comparação orientada aos requisitos de consistência, latência, custo, manutenção e operações espaciais</span>
+        <span>Slide 5 / 9</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: EIXO 2 - MODELAGEM E ÍNDICES -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>5. Organização, Modelagem (3FN) &amp; Índices</h2>
+        <span class="axis-pill">Eixo 2 • 3,0 pts</span>
+      </div>
+      <div class="content">
+        <div class="der-wrap">
+          <svg viewBox="0 0 1120 250" width="100%" height="225" xmlns="http://www.w3.org/2000/svg" style="font-family: Segoe UI, sans-serif;">
+            <!-- Produtores -->
+            <rect x="20" y="20" width="290" height="205" rx="10" fill="#ffffff" stroke="#0f4c3a" stroke-width="2"/>
+            <rect x="20" y="20" width="290" height="36" rx="10" fill="#0f4c3a"/>
+            <text x="36" y="43" fill="#ffffff" font-size="15" font-weight="700">produtores</text>
+            <text x="36" y="76" fill="#0f172a" font-size="13">PK  id (SERIAL)</text>
+            <text x="36" y="98" fill="#0f172a" font-size="13">UQ  doc_hash CHAR(64) [SHA-256]</text>
+            <text x="36" y="120" fill="#0f172a" font-size="13">UQ  doc_ficticio VARCHAR(18)</text>
+            <text x="36" y="142" fill="#15803d" font-size="13" font-weight="700">GIN nome_produtor (pg_trgm)</text>
+            <text x="36" y="164" fill="#475569" font-size="12.5">tipo_pessoa CHECK ('PF','PJ')</text>
+            <text x="36" y="186" fill="#475569" font-size="12.5">cidade_uf TEXT</text>
+            <text x="36" y="208" fill="#475569" font-size="12">created_at / updated_at</text>
+
+            <!-- Connectors 1:N -->
+            <line x1="310" y1="120" x2="395" y2="120" stroke="#15803d" stroke-width="2.5"/>
+            <text x="322" y="110" fill="#0f4c3a" font-size="13" font-weight="700">1</text>
+            <text x="372" y="110" fill="#0f4c3a" font-size="13" font-weight="700">N</text>
+
+            <!-- Vinculos -->
+            <rect x="395" y="25" width="320" height="195" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+            <rect x="395" y="25" width="320" height="36" rx="10" fill="#15803d"/>
+            <text x="411" y="48" fill="#ffffff" font-size="15" font-weight="700">vinculos_propriedade</text>
+            <text x="411" y="81" fill="#0f172a" font-size="13">PK  id (SERIAL)</text>
+            <text x="411" y="103" fill="#0f172a" font-size="13">FK  produtor_id → produtores(id)</text>
+            <text x="411" y="125" fill="#0f172a" font-size="13">FK  propriedade_id → propriedades(id)</text>
+            <text x="411" y="147" fill="#0f172a" font-size="12.5">tipo_vinculo CHECK (PROP | ARREND | COND)</text>
+            <text x="411" y="169" fill="#475569" font-size="12.5">data_inicio, data_fim, ativo</text>
+            <text x="411" y="193" fill="#0f4c3a" font-size="12" font-weight="700">UQ (produtor_id, propriedade_id, tipo)</text>
+
+            <!-- Connectors N:1 -->
+            <line x1="715" y1="120" x2="800" y2="120" stroke="#15803d" stroke-width="2.5"/>
+            <text x="727" y="110" fill="#0f4c3a" font-size="13" font-weight="700">N</text>
+            <text x="780" y="110" fill="#0f4c3a" font-size="13" font-weight="700">1</text>
+
+            <!-- Propriedades -->
+            <rect x="800" y="15" width="300" height="215" rx="10" fill="#ffffff" stroke="#0f4c3a" stroke-width="2"/>
+            <rect x="800" y="15" width="300" height="36" rx="10" fill="#0f4c3a"/>
+            <text x="816" y="38" fill="#ffffff" font-size="15" font-weight="700">propriedades</text>
+            <text x="816" y="71" fill="#0f172a" font-size="13">PK  id (SERIAL)</text>
+            <text x="816" y="93" fill="#0f172a" font-size="13">UQ  codigo_car VARCHAR(64)</text>
+            <text x="816" y="115" fill="#0284c7" font-size="13" font-weight="700">IDX uf CHAR(2) | codigo_ibge</text>
+            <text x="816" y="137" fill="#0f172a" font-size="13">area_declarada_ha NUMERIC(14,4)</text>
+            <text x="816" y="159" fill="#15803d" font-size="12.5" font-weight="700">GiST geom (MultiPolygon, 4674)</text>
+            <text x="816" y="181" fill="#15803d" font-size="12.5" font-weight="700">GiST geom_monitorada (4674)</text>
+            <text x="816" y="205" fill="#475569" font-size="12">→ View: vw_analise_propriedades</text>
+          </svg>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <h3>📐 Normalização (3FN) + View</h3>
+            <p>Polígonos pesados ficam salvos <strong>uma única vez</strong> em <code>propriedades</code>, mesmo com vários arrendatários; a view calcula hectares e omissão sem duplicar geometrias.</p>
+          </div>
+          <div class="card">
+            <h3>🗺️ Índices GiST (Espaciais)</h3>
+            <p>Indexam <em>bounding boxes</em> de <code>geom</code> e <code>geom_monitorada</code> em R-Tree, evitando varredura sequencial em cruzamentos espaciais.</p>
+          </div>
+          <div class="card">
+            <h3>🔎 Índices GIN + B-Tree</h3>
+            <p><code>gin_trgm_ops</code> acelera busca por similaridade de nomes; B-Tree acelera filtros por <code>uf</code>, joins em FKs e unicidade de CAR/hash.</p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Schema completo definido em db/init/01_schema.sql</span>
+        <span>Slide 6 / 9</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: QUALIDADE, ETL, LGPD E INFRA -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>6. Qualidade de Dados, Pipeline ETL, LGPD &amp; Segurança</h2>
+        <span class="axis-pill">Governança • 1,5 pt</span>
+      </div>
+      <div class="content">
+        <div class="grid-2">
+          <div class="card">
+            <h3>⚙️ Pipeline ETL &amp; Saneamento (<code>etl/load_data.py</code>)</h3>
+            <ul class="clean">
+              <li><strong>Deduplicação:</strong> 959 linhas → 935 pares únicos <code>(car, doc)</code>.</li>
+              <li><strong>Limpeza WKT:</strong> reparo topológico (<code>buffer(0)</code> / <code>make_valid</code>) e descarte auditado (<code>WARNING</code>) dos <strong>3 CARs truncados em 32.759 chars</strong> → <strong>932 propriedades válidas</strong>.</li>
+              <li><strong>Padrões Geodésicos:</strong> reprojeção para <strong>Brazil Polyconic (<code>EPSG:5880</code>)</strong> nas operações métricas e retorno para <strong>SIRGAS 2000 (<code>EPSG:4674</code>)</strong>.</li>
+              <li><strong>Idempotência:</strong> upsert em lote (<code>ON CONFLICT DO UPDATE</code>) + espera ativa de schema (<code>wait_for_db</code>).</li>
+            </ul>
+          </div>
+          <div class="card highlight">
+            <h3>🛡️ Privacidade (LGPD) &amp; Segurança no Home Lab</h3>
+            <ul class="clean">
+              <li><strong>Zero PII real no banco:</strong> CPFs originais passam por <strong><code>SHA-256</code> com salt secreto</strong> (<code>LGPD_SALT</code>) e viram nomes/CPFs fictícios determinísticos via <code>Faker('pt_BR')</code>.</li>
+              <li><strong>Isolamento Docker:</strong> containers <code>db</code>, <code>etl</code> e <code>web</code> na rede privada <code>agro_net</code>.</li>
+              <li><strong>Superfície fechada:</strong> portas <code>5432</code> e <code>8501</code> presas em <code>127.0.0.1</code>, acessadas apenas por <strong>túnel SSH</strong> ou <strong>Cloudflare Tunnel (HTTPS 443)</strong>.</li>
+              <li><strong>Backup automático:</strong> <code>scripts/backup.sh</code> com <code>pg_dump -Fc</code> e retenção de 7 dias via <code>cron</code>.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card info">
+          <h3>✅ Garantias de Qualidade no SGBD</h3>
+          <p>
+            <strong>Completude:</strong> colunas críticas <code>NOT NULL</code> •
+            <strong>Unicidade:</strong> <code>UNIQUE</code> em <code>codigo_car</code>, <code>doc_hash</code>, <code>doc_ficticio</code> e tripla de vínculo •
+            <strong>Consistência:</strong> chaves estrangeiras + <code>CHECK</code> de tipo de pessoa, área ≥ 0 e tipo de vínculo.
+          </p>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Conformidade com LGPD e reprodutibilidade garantida via Docker Compose</span>
+        <span>Slide 7 / 9</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: PROVA DE CONCEITO E 5 CONSULTAS -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>7. Prova de Conceito: 5 Consultas que Respondem ao Negócio</h2>
+        <span class="axis-pill">PoC Funcionando • 1,0 pt</span>
+      </div>
+      <div class="content">
+        <div class="grid-2">
+          <div class="card">
+            <h3>1. Maiores omissões de área (royalties em risco)</h3>
+            <pre class="sql">SELECT codigo_car, uf, nome_produtor, area_postgis_ha,
+       area_omissao_ha, pct_omissao
+FROM vw_analise_propriedades
+ORDER BY area_omissao_ha DESC LIMIT 10;</pre>
+          </div>
+          <div class="card">
+            <h3>2. Estratificação por UF (área e omissão média)</h3>
+            <pre class="sql">SELECT uf, COUNT(*) AS imoveis,
+       ROUND(SUM(area_postgis_ha), 2) AS total_ha,
+       ROUND(SUM(area_omissao_ha), 2) AS omissao_ha
+FROM vw_analise_propriedades
+GROUP BY uf ORDER BY total_ha DESC;</pre>
+          </div>
+          <div class="card">
+            <h3>3. Divergência: área declarada × área geodésica</h3>
+            <pre class="sql">SELECT codigo_car, area_declarada_ha, area_postgis_ha,
+       ROUND(ABS(area_declarada_ha - area_postgis_ha), 2) AS diff_ha
+FROM vw_analise_propriedades
+ORDER BY diff_ha DESC LIMIT 10;</pre>
+          </div>
+          <div class="card">
+            <h3>4. Busca aproximada por produtor (<code>pg_trgm</code> GIN)</h3>
+            <pre class="sql">SELECT nome_produtor, doc_ficticio, codigo_car,
+       ROUND(similarity(nome_produtor, 'Silva')::numeric, 3) AS score
+FROM vw_analise_propriedades
+WHERE nome_produtor % 'Silva' ORDER BY score DESC LIMIT 10;</pre>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>5. Fluxo reverso: múltiplos imóveis / arrendamentos</h3>
+            <pre class="sql">SELECT p.nome_produtor, COUNT(vp.propriedade_id) AS imoveis,
+       STRING_AGG(DISTINCT vp.tipo_vinculo, ', ') AS vinculos
+FROM produtores p JOIN vinculos_propriedade vp ON vp.produtor_id = p.id
+GROUP BY p.id, p.nome_produtor HAVING COUNT(*) &gt; 1;</pre>
+          </div>
+          <div class="card highlight">
+            <h3>🖥️ Demo ao Vivo (Streamlit + Folium/Leaflet)</h3>
+            <p>
+              • Containers ativos no servidor Ubuntu: <code>agro_postgis</code> (healthy) + <code>agro_web</code>.<br/>
+              • Carga concluída: <strong>128 produtores | 932 propriedades | 932 vínculos</strong>.<br/>
+              • Mapa interativo renderiza 3 camadas via <code>ST_AsGeoJSON</code>: CAR Oficial, Monitorada e Omissão (<code>ST_Difference</code>).
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Consultas executáveis via psql, DBeaver ou interface Streamlit em http://localhost:8501</span>
+        <span>Slide 8 / 9</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: LIMITAÇÕES, ESCALA 100X E DECLARAÇÃO DE IA -->
+    <section class="slide">
+      <div class="slide-header">
+        <h2>8. Limitações, Escala 100x &amp; Declaração de IA</h2>
+        <span class="axis-pill">Evolução &amp; Transparência</span>
+      </div>
+      <div class="content">
+        <div class="grid-2">
+          <div class="card warn">
+            <h3>🔎 Limitações Atuais da PoC</h3>
+            <ul class="clean">
+              <li><code>geom_monitorada</code> usa mockup geométrico (em produção, recebe a máscara real de visão computacional sobre imagens Sentinel-2/Planet).</li>
+              <li>Sem chamada em tempo real à API da Serasa (estrutura de vínculos já pronta no modelo relacional).</li>
+              <li>Os 3 CARs truncados na origem precisam de re-extração direta do shapefile do SICAR.</li>
+              <li>Cálculo de <code>ST_Difference</code> em view dinâmica é rápido para ~1 mil imóveis, mas exigirá pré-computação em milhões.</li>
+            </ul>
+          </div>
+          <div class="card highlight">
+            <h3>🚀 O que Mudaria se Crescesse 100x?</h3>
+            <ul class="clean">
+              <li><strong>Particionamento declarativo</strong> de <code>propriedades</code> por <code>uf</code> (alinhado à estratificação regional da IA).</li>
+              <li><strong><code>MATERIALIZED VIEW</code></strong> para batimentos + entrega de <strong>Vector Tiles (<code>ST_AsMVT</code>)</strong> no lugar de GeoJSON bruto.</li>
+              <li><strong>Read Replicas</strong> no PostgreSQL para separar painéis analíticos da carga ETL.</li>
+              <li><strong>Persistência poliglota complementar:</strong> PostGIS como fonte única cadastral/geométrica + <strong>TimescaleDB / Parquet</strong> para séries temporais de NDVI/safras.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card info">
+          <h3>🤖 Declaração de Uso de Ferramentas de IA (Item 2 do Edital)</h3>
+          <p>
+            Ferramentas de IA auxiliaram na estruturação dos containers Docker, implementação do pipeline ETL/Streamlit, revisão da modelagem SQL e organização deste material de apresentação.
+            Todas as decisões de arquitetura, a adaptação do fluxo original de estágio com anonimização LGPD, o deploy e depuração no servidor Ubuntu Home Lab e a validação das consultas no banco foram executados e revisados por mim.
+          </p>
+        </div>
+      </div>
+      <div class="slide-footer">
+        <span>Obrigado! • Perguntas &amp; Demonstração ao Vivo</span>
+        <span>Slide 9 / 9</span>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="controls" aria-label="Controles da apresentação">
+    <button type="button" id="prevBtn" title="Anterior (←)">◀ Anterior</button>
+    <span class="counter" id="counter">1 / 9</span>
+    <button type="button" id="nextBtn" title="Próximo (→)">Próximo ▶</button>
+    <button type="button" id="overviewBtn" title="Visão geral (G)">Grade</button>
+    <button type="button" id="fsBtn" title="Tela cheia (F)">Tela cheia</button>
+  </nav>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const counter = document.getElementById("counter");
+    const progressBar = document.getElementById("progressBar");
+    let current = 0;
+
+    function showSlide(index) {
+      current = Math.max(0, Math.min(slides.length - 1, index));
+      slides.forEach((s, i) => s.classList.toggle("active", i === current));
+      counter.textContent = `${current + 1} / ${slides.length}`;
+      progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+    }
+
+    document.getElementById("prevBtn").addEventListener("click", () => showSlide(current - 1));
+    document.getElementById("nextBtn").addEventListener("click", () => showSlide(current + 1));
+
+    document.getElementById("overviewBtn").addEventListener("click", () => {
+      document.body.classList.toggle("overview");
+    });
+
+    document.getElementById("fsBtn").addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    slides.forEach((slide, idx) => {
+      slide.addEventListener("click", () => {
+        if (document.body.classList.contains("overview")) {
+          document.body.classList.remove("overview");
+          showSlide(idx);
+        }
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+        e.preventDefault();
+        showSlide(current + 1);
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        showSlide(current - 1);
+      } else if (e.key.toLowerCase() === "g") {
+        document.body.classList.toggle("overview");
+      } else if (e.key.toLowerCase() === "f") {
+        document.getElementById("fsBtn").click();
+      } else if (e.key === "Escape") {
+        document.body.classList.remove("overview");
+      }
+    });
+
+    showSlide(0);
+  </script>
+</body>
+</html>

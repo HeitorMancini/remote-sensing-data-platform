@@ -1,0 +1,9 @@
+Camada,Tecnologias,Papel no Projeto
+Banco de Dados,PostgreSQL 16,SGBD relacional principal; garante integridade referencial e propriedades ACID na resolução de entidades (CPF/CNPJ ↔ CAR) e controle de arrendamentos.
+Motor Espacial e Busca,PostGIS 3.4 + pg_trgm,"Extensões do PostgreSQL. O PostGIS executa cálculos de área (ST_Area), recortes de omissão (ST_Difference) e indexação espacial (GiST). O pg_trgm habilita índices GIN para busca rápida por trechos de nomes."
+ETL e Geoprocessamento,"Python 3.11, GeoPandas, Shapely","Leitura dos polígonos brutos, reprojeção de coordenadas, correção topológica (buffer(0)) e geração das geometrias mockup (erosão e recorte assimétrico)."
+Privacidade e Carga,"Faker, Hashlib (SHA-256), Pandas, SQLAlchemy","Substituição de documentos reais por cadastros fictícios anonimizados via hash (LGPD), deduplicação e inserção em lote no banco."
+Interface e Mapas (PoC),"Streamlit, Folium, streamlit-folium, psycopg2-binary","Aplicação web em Python que consulta o PostGIS em tempo real, exibe a tabela comparativa de hectares e renderiza o mapa Leaflet com as camadas sobrepostas."
+Padrões Geodésicos,"SIRGAS 2000 (EPSG:4674), Brazil Polyconic (EPSG:5880), GeoJSON / WKT",EPSG:4674 para armazenamento oficial compatível com SICAR/IBGE; EPSG:5880 para operações métricas de buffer no ETL; GeoJSON para renderização no mapa.
+Infraestrutura e Deploy,"Docker, Docker Compose, Ubuntu Server (Home Lab)","Isolamento dos containers (db e web) em rede interna, garantindo reprodutibilidade entre o ambiente local e o servidor."
+Rede e Governança,"Cloudflare Tunnel / Proxy Reverso, pg_dump + cron","Publicação segura da interface (8501) via HTTPS (443) mantendo a porta 5432 fechada, além de backups diários automatizados do banco."

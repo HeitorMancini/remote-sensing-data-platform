@@ -1,0 +1,11 @@
+.env
+fazendas_produtores_POC.csv
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+backups/
+*.sql.gz
+*.dump
+.ipynb_checkpoints/

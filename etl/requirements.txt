@@ -1,0 +1,8 @@
+pandas==2.2.3
+geopandas==1.0.1
+shapely==2.0.6
+pyproj==3.7.0
+Faker==30.8.2
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.10
+GeoAlchemy2==0.15.2
